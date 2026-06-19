@@ -1,0 +1,7 @@
+{
+    "enabled": true,
+    "server_path": "auto",
+    "command": ["${server_path}"],
+    "selector": "embedding.php | text.html.blade",
+    "schemes": ["file"]
+}

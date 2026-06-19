@@ -1,0 +1,149 @@
+{
+    "contributions": {
+        "settings": [
+            {
+                "file_patterns": [
+                    "/LSP-Laravel.sublime-settings"
+                ],
+                "schema": {
+                    "$id": "sublime://settings/LSP-Laravel",
+                    "allOf": [
+                        {
+                            "$ref": "sublime://settings/LSP-plugin-base"
+                        },
+                        {
+                            "$ref": "sublime://settings/LSP-Laravel#/definitions/PluginConfig"
+                        }
+                    ],
+                    "definitions": {
+                        "PluginConfig": {
+                            "properties": {
+                                "server_path": {
+                                    "type": "string",
+                                    "default": "auto",
+                                    "markdownDescription": "The path to the Laravel LSP binary. Use `auto` for this package to download and manage the latest compatible binary."
+                                },
+                                "initialization_options": {
+                                    "$ref": "sublime://settings/LSP-Laravel#/definitions/InitializationOptions"
+                                }
+                            }
+                        },
+                        "InitializationOptions": {
+                            "type": "object",
+                            "additionalProperties": true,
+                            "properties": {
+                                "phpEnvironment": {
+                                    "type": "string",
+                                    "enum": [
+                                        "auto",
+                                        "herd",
+                                        "valet",
+                                        "sail",
+                                        "lando",
+                                        "ddev",
+                                        "local",
+                                        "docker"
+                                    ],
+                                    "markdownDescription": "Local PHP environment used when Laravel LSP indexes project data."
+                                },
+                                "phpCommand": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    },
+                                    "description": "Explicit PHP command in argv format. Defaults to auto detection when empty."
+                                },
+                                "definitionProvider": {
+                                    "type": "boolean",
+                                    "description": "Enable definition support when the client should request it."
+                                },
+                                "pestHelperFilePath": {
+                                    "type": "string",
+                                    "description": "Path to the generated Pest helper file."
+                                },
+                                "appBindingCompletion": { "type": "boolean" },
+                                "appBindingDiagnostics": { "type": "boolean" },
+                                "appBindingHover": { "type": "boolean" },
+                                "appBindingLink": { "type": "boolean" },
+                                "assetCompletion": { "type": "boolean" },
+                                "assetDiagnostics": { "type": "boolean" },
+                                "assetLink": { "type": "boolean" },
+                                "authCompletion": { "type": "boolean" },
+                                "authDiagnostics": { "type": "boolean" },
+                                "authHover": { "type": "boolean" },
+                                "authLink": { "type": "boolean" },
+                                "bladeComponentCompletion": { "type": "boolean" },
+                                "bladeComponentHover": { "type": "boolean" },
+                                "bladeComponentLink": { "type": "boolean" },
+                                "configCompletion": { "type": "boolean" },
+                                "configDiagnostics": { "type": "boolean" },
+                                "configHover": { "type": "boolean" },
+                                "configLink": { "type": "boolean" },
+                                "controllerActionCompletion": { "type": "boolean" },
+                                "controllerActionDiagnostics": { "type": "boolean" },
+                                "controllerActionLink": { "type": "boolean" },
+                                "envCompletion": { "type": "boolean" },
+                                "envDiagnostics": { "type": "boolean" },
+                                "envHover": { "type": "boolean" },
+                                "envLink": { "type": "boolean" },
+                                "envViteQuickFix": { "type": "boolean" },
+                                "inertiaCompletion": { "type": "boolean" },
+                                "inertiaDiagnostics": { "type": "boolean" },
+                                "inertiaHover": { "type": "boolean" },
+                                "inertiaLink": { "type": "boolean" },
+                                "livewireComponentCompletion": { "type": "boolean" },
+                                "livewireComponentHover": { "type": "boolean" },
+                                "livewireComponentLink": { "type": "boolean" },
+                                "middlewareCompletion": { "type": "boolean" },
+                                "middlewareDiagnostics": { "type": "boolean" },
+                                "middlewareHover": { "type": "boolean" },
+                                "middlewareLink": { "type": "boolean" },
+                                "mixCompletion": { "type": "boolean" },
+                                "mixDiagnostics": { "type": "boolean" },
+                                "mixHover": { "type": "boolean" },
+                                "mixLink": { "type": "boolean" },
+                                "pathsLink": { "type": "boolean" },
+                                "pestGenerateDocBlocks": { "type": "boolean" },
+                                "routeCompletion": { "type": "boolean" },
+                                "routeDiagnostics": { "type": "boolean" },
+                                "routeHover": { "type": "boolean" },
+                                "routeLink": { "type": "boolean" },
+                                "storageCompletion": { "type": "boolean" },
+                                "storageDiagnostics": { "type": "boolean" },
+                                "storageLink": { "type": "boolean" },
+                                "translationCompletion": { "type": "boolean" },
+                                "translationDiagnostics": { "type": "boolean" },
+                                "translationHover": { "type": "boolean" },
+                                "translationLink": { "type": "boolean" },
+                                "viewCompletion": { "type": "boolean" },
+                                "viewDiagnostics": { "type": "boolean" },
+                                "viewHover": { "type": "boolean" },
+                                "viewLink": { "type": "boolean" }
+                            }
+                        }
+                    }
+                }
+            },
+            {
+                "file_patterns": [
+                    "/*.sublime-project"
+                ],
+                "schema": {
+                    "properties": {
+                        "settings": {
+                            "properties": {
+                                "LSP": {
+                                    "properties": {
+                                        "LSP-Laravel": {
+                                            "$ref": "sublime://settings/LSP-Laravel#/definitions/PluginConfig"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        ]
+    }
+}
