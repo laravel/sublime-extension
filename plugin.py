@@ -12,11 +12,15 @@ from urllib.request import urlopen
 import json
 import shutil
 import sublime
+import sublime_plugin
+import time
 
 
 GITHUB_LATEST_RELEASE_URL = "https://api.github.com/repos/laravel/lsp/releases/latest"
 MANAGED_SERVER_PATH = "auto"
 REQUEST_TIMEOUT_SECONDS = 300
+UPDATE_CHECK_INTERVAL_SECONDS = 2 * 60 * 60
+UPDATE_METADATA_FILE = "update-check.json"
 USER_AGENT = "LSP-Laravel"
 
 
@@ -103,11 +107,69 @@ def download_file(url: str, destination: Path) -> None:
         temporary_destination.unlink(missing_ok=True)
 
 
+def update_metadata_path(storage_path: Path) -> Path:
+    return storage_path / UPDATE_METADATA_FILE
+
+
+def read_last_update_check_at(storage_path: Path) -> float | None:
+    try:
+        metadata = json.loads(update_metadata_path(storage_path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+    last_check_at = metadata.get("last_check_at")
+    if isinstance(last_check_at, (int, float)):
+        return float(last_check_at)
+
+    return None
+
+
+def write_last_update_check_at(storage_path: Path, checked_at: float | None = None) -> None:
+    storage_path.mkdir(parents=True, exist_ok=True)
+    update_metadata_path(storage_path).write_text(
+        json.dumps({"last_check_at": time.time() if checked_at is None else checked_at}, separators=(",", ":")),
+        encoding="utf-8",
+    )
+
+
+def should_check_for_update(storage_path: Path) -> bool:
+    last_check_at = read_last_update_check_at(storage_path)
+    if last_check_at is None:
+        return True
+
+    return time.time() - last_check_at >= UPDATE_CHECK_INTERVAL_SECONDS
+
+
+def find_latest_local_laravel_lsp(storage_path: Path) -> Path | None:
+    if not storage_path.is_dir():
+        return None
+
+    binaries = []
+    for path in storage_path.iterdir():
+        if not path.is_dir():
+            continue
+
+        binary_path = path / platform_asset_name(path.name)
+        if binary_path.is_file():
+            binaries.append((path.stat().st_mtime, binary_path))
+
+    if not binaries:
+        return None
+
+    binary_path = max(binaries, key=lambda item: item[0])[1]
+    if sublime.platform() != "windows":
+        binary_path.chmod(0o744)
+    return binary_path
+
+
 def cleanup_old_versions(storage_path: Path, active_version: str) -> None:
     if not storage_path.is_dir():
         return
 
     for path in storage_path.iterdir():
+        if path.name == UPDATE_METADATA_FILE:
+            continue
+
         if path.name == active_version:
             continue
 
@@ -117,7 +179,7 @@ def cleanup_old_versions(storage_path: Path, active_version: str) -> None:
             path.unlink()
 
 
-def install_or_find_laravel_lsp(storage_path: Path) -> Path:
+def install_latest_laravel_lsp(storage_path: Path) -> Path:
     release = fetch_latest_release()
     version = release.get("tag_name")
     if not isinstance(version, str) or not version:
@@ -150,6 +212,24 @@ def install_or_find_laravel_lsp(storage_path: Path) -> Path:
         raise
 
 
+def install_or_find_laravel_lsp(storage_path: Path, *, force_update: bool = False) -> Path:
+    local_binary_path = find_latest_local_laravel_lsp(storage_path)
+
+    if not force_update and local_binary_path is not None and not should_check_for_update(storage_path):
+        return local_binary_path
+
+    try:
+        binary_path = install_latest_laravel_lsp(storage_path)
+        write_last_update_check_at(storage_path)
+        return binary_path
+    except PluginStartError:
+        if force_update or local_binary_path is None:
+            raise
+
+        write_last_update_check_at(storage_path)
+        return local_binary_path
+
+
 class LspLaravelPlugin(LspPlugin):
     @classmethod
     def on_pre_start_async(cls, context: OnPreStartContext) -> None:
@@ -158,6 +238,22 @@ class LspLaravelPlugin(LspPlugin):
             server_path = str(install_or_find_laravel_lsp(cls.plugin_storage_path))
 
         context.variables["server_path"] = server_path
+
+
+class LspLaravelUpdateServerCommand(sublime_plugin.WindowCommand):
+    def run(self) -> None:
+        sublime.status_message("Checking for Laravel LSP server updates...")
+        sublime.set_timeout_async(self.update_server)
+
+    def update_server(self) -> None:
+        try:
+            server_path = install_or_find_laravel_lsp(LspLaravelPlugin.plugin_storage_path, force_update=True)
+        except PluginStartError as error:
+            sublime.error_message(f"Failed to update Laravel LSP server: {error}")
+            return
+
+        sublime.status_message(f"Laravel LSP server updated: {server_path}")
+        self.window.run_command("lsp_restart_server")
 
 
 def plugin_loaded() -> None:

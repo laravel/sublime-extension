@@ -12,9 +12,11 @@ For local development, clone or symlink this directory into Sublime Text's `Pack
 
 ## Configuration
 
-No configuration is required by default. The package checks the latest `laravel/lsp` GitHub release, downloads the matching standalone Laravel LSP binary, and starts it for PHP and Blade files. Laravel LSP server defaults are used unless you explicitly add `initialization_options`.
+No configuration is required by default. The package checks the latest `laravel/lsp` GitHub release at most once every 2 hours, downloads the matching standalone Laravel LSP binary, and starts it for PHP and Blade files. Laravel LSP server defaults are used unless you explicitly add `initialization_options`.
 
 Downloaded binaries are stored in Sublime Text package storage under `LSP-Laravel`. Old managed versions are removed after a newer version is installed.
+
+To check for updates immediately, run `LSP-Laravel: Update Laravel LSP Server` from the Command Palette.
 
 Supported standalone binaries:
 
