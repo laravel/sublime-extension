@@ -1,0 +1,6 @@
+[
+    {
+        "caption": "LSP-Laravel: Update Laravel LSP Server",
+        "command": "lsp_laravel_update_server"
+    }
+]

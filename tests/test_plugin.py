@@ -5,6 +5,7 @@ from types import ModuleType
 from types import SimpleNamespace
 from unittest import mock
 import importlib.util
+import os
 import sys
 import tempfile
 import unittest
@@ -32,11 +33,26 @@ class FakeLspPlugin:
         pass
 
 
+class FakeWindowCommand:
+    def __init__(self, window) -> None:
+        self.window = window
+
+
+class FakeWindow:
+    def __init__(self) -> None:
+        self.commands = []
+
+    def run_command(self, command: str) -> None:
+        self.commands.append(command)
+
+
 class FakeSublime(ModuleType):
     def __init__(self) -> None:
         super().__init__("sublime")
         self._platform = "osx"
         self._arch = "arm64"
+        self.status_messages = []
+        self.error_messages = []
 
     def platform(self) -> str:
         return self._platform
@@ -44,9 +60,20 @@ class FakeSublime(ModuleType):
     def arch(self) -> str:
         return self._arch
 
+    def status_message(self, message: str) -> None:
+        self.status_messages.append(message)
+
+    def error_message(self, message: str) -> None:
+        self.error_messages.append(message)
+
+    def set_timeout_async(self, callback) -> None:
+        callback()
+
 
 def load_plugin() -> ModuleType:
     fake_sublime = FakeSublime()
+    fake_sublime_plugin = ModuleType("sublime_plugin")
+    fake_sublime_plugin.WindowCommand = FakeWindowCommand
     fake_lsp_package = ModuleType("LSP")
     fake_lsp_plugin = ModuleType("LSP.plugin")
     fake_lsp_plugin.LspPlugin = FakeLspPlugin
@@ -57,6 +84,7 @@ def load_plugin() -> ModuleType:
         sys.modules,
         {
             "sublime": fake_sublime,
+            "sublime_plugin": fake_sublime_plugin,
             "LSP": fake_lsp_package,
             "LSP.plugin": fake_lsp_plugin,
         },
@@ -182,6 +210,146 @@ class StartupConfigurationTest(unittest.TestCase):
         self.assertEqual(context.variables["server_path"], "/tmp/LSP-Laravel/v0.0.25/server")
 
 
+class ManagedUpdateTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.plugin = load_plugin()
+
+    def release(self, version: str) -> dict:
+        asset_name = self.plugin.platform_asset_name(version)
+        return {
+            "tag_name": version,
+            "assets": [
+                {
+                    "name": asset_name,
+                    "browser_download_url": f"https://example.test/{asset_name}",
+                },
+            ],
+        }
+
+    def write_binary(self, storage_path: Path, version: str) -> Path:
+        binary_path = storage_path / version / self.plugin.platform_asset_name(version)
+        binary_path.parent.mkdir(parents=True, exist_ok=True)
+        binary_path.write_text("server", encoding="utf-8")
+        return binary_path
+
+    def download(self, _url: str, destination: Path) -> None:
+        destination.write_text("server", encoding="utf-8")
+
+    def test_automatic_update_skips_fresh_check_when_local_binary_exists(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            storage_path = Path(directory)
+            binary_path = self.write_binary(storage_path, "v0.0.25")
+            self.plugin.write_last_update_check_at(storage_path, 1000)
+
+            with mock.patch.object(self.plugin.time, "time", return_value=1001):
+                with mock.patch.object(self.plugin, "fetch_latest_release") as fetch:
+                    self.assertEqual(
+                        self.plugin.install_or_find_laravel_lsp(storage_path),
+                        binary_path,
+                    )
+
+            fetch.assert_not_called()
+
+    def test_automatic_update_fetches_when_no_local_binary_exists(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            storage_path = Path(directory)
+            self.plugin.write_last_update_check_at(storage_path, 1000)
+
+            with mock.patch.object(self.plugin.time, "time", return_value=1001):
+                with mock.patch.object(self.plugin, "fetch_latest_release", return_value=self.release("v0.0.25")) as fetch:
+                    with mock.patch.object(self.plugin, "download_file", side_effect=self.download):
+                        binary_path = self.plugin.install_or_find_laravel_lsp(storage_path)
+
+            fetch.assert_called_once()
+            self.assertEqual(binary_path.name, self.plugin.platform_asset_name("v0.0.25"))
+            self.assertTrue(binary_path.is_file())
+
+    def test_automatic_update_fetches_when_metadata_is_absent(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            storage_path = Path(directory)
+            self.write_binary(storage_path, "v0.0.25")
+
+            with mock.patch.object(self.plugin, "fetch_latest_release", return_value=self.release("v0.0.26")) as fetch:
+                with mock.patch.object(self.plugin, "download_file", side_effect=self.download):
+                    binary_path = self.plugin.install_or_find_laravel_lsp(storage_path)
+
+            fetch.assert_called_once()
+            self.assertEqual(binary_path.parent.name, "v0.0.26")
+
+    def test_automatic_update_fetches_when_metadata_is_expired(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            storage_path = Path(directory)
+            self.write_binary(storage_path, "v0.0.25")
+            self.plugin.write_last_update_check_at(storage_path, 1000)
+
+            with mock.patch.object(self.plugin.time, "time", return_value=1000 + self.plugin.UPDATE_CHECK_INTERVAL_SECONDS):
+                with mock.patch.object(self.plugin, "fetch_latest_release", return_value=self.release("v0.0.26")) as fetch:
+                    with mock.patch.object(self.plugin, "download_file", side_effect=self.download):
+                        binary_path = self.plugin.install_or_find_laravel_lsp(storage_path)
+
+            fetch.assert_called_once()
+            self.assertEqual(binary_path.parent.name, "v0.0.26")
+
+    def test_automatic_update_falls_back_to_local_binary_after_failed_check(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            storage_path = Path(directory)
+            binary_path = self.write_binary(storage_path, "v0.0.25")
+
+            with mock.patch.object(self.plugin.time, "time", return_value=2000):
+                with mock.patch.object(
+                    self.plugin,
+                    "fetch_latest_release",
+                    side_effect=FakePluginStartError("network failed"),
+                ):
+                    self.assertEqual(self.plugin.install_or_find_laravel_lsp(storage_path), binary_path)
+
+            self.assertEqual(self.plugin.read_last_update_check_at(storage_path), 2000)
+
+    def test_manual_update_forces_fetch_when_metadata_is_fresh(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            storage_path = Path(directory)
+            self.write_binary(storage_path, "v0.0.25")
+            self.plugin.write_last_update_check_at(storage_path, 1000)
+
+            with mock.patch.object(self.plugin.time, "time", return_value=1001):
+                with mock.patch.object(self.plugin, "fetch_latest_release", return_value=self.release("v0.0.26")) as fetch:
+                    with mock.patch.object(self.plugin, "download_file", side_effect=self.download):
+                        binary_path = self.plugin.install_or_find_laravel_lsp(storage_path, force_update=True)
+
+            fetch.assert_called_once()
+            self.assertEqual(binary_path.parent.name, "v0.0.26")
+
+    def test_newest_local_binary_uses_directory_mtime(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            storage_path = Path(directory)
+            old_binary = self.write_binary(storage_path, "v0.0.24")
+            new_binary = self.write_binary(storage_path, "v0.0.25")
+            os.utime(old_binary.parent, (1000, 1000))
+            os.utime(new_binary.parent, (2000, 2000))
+
+            self.assertEqual(self.plugin.find_latest_local_laravel_lsp(storage_path), new_binary)
+
+
+class ManualUpdateCommandTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.plugin = load_plugin()
+
+    def test_manual_update_restarts_lsp_server_after_success(self) -> None:
+        window = FakeWindow()
+        command = self.plugin.LspLaravelUpdateServerCommand(window)
+
+        with mock.patch.object(
+            self.plugin,
+            "install_or_find_laravel_lsp",
+            return_value=Path("/tmp/LSP-Laravel/v0.0.25/server"),
+        ) as install:
+            command.run()
+
+        install.assert_called_once_with(self.plugin.LspLaravelPlugin.plugin_storage_path, force_update=True)
+        self.assertEqual(window.commands, ["lsp_restart_server"])
+        self.assertEqual(self.plugin.sublime.error_messages, [])
+
+
 class CleanupOldVersionsTest(unittest.TestCase):
     def setUp(self) -> None:
         self.plugin = load_plugin()
@@ -195,12 +363,14 @@ class CleanupOldVersionsTest(unittest.TestCase):
             active.mkdir()
             old.mkdir()
             old_file.write_text("old", encoding="utf-8")
+            self.plugin.write_last_update_check_at(storage_path, 1000)
 
             self.plugin.cleanup_old_versions(storage_path, "v0.0.25")
 
             self.assertTrue(active.exists())
             self.assertFalse(old.exists())
             self.assertFalse(old_file.exists())
+            self.assertTrue((storage_path / self.plugin.UPDATE_METADATA_FILE).is_file())
 
 
 if __name__ == "__main__":
