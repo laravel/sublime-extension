@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from LSP.plugin import IsApplicableContext
 from LSP.plugin import LspPlugin
 from LSP.plugin import OnPreStartContext
 from LSP.plugin import PluginStartError
@@ -49,11 +50,7 @@ def platform_asset_name(version: str) -> str:
 
 
 def get_server_path_setting(context: OnPreStartContext) -> str:
-    root_settings = getattr(context.configuration, "root_settings", None)
-    if root_settings is not None:
-        server_path = root_settings.get("server_path")
-    else:
-        server_path = getattr(context.configuration, "server_path", None)
+    server_path = context.configuration.root_settings.get("server_path")
 
     if isinstance(server_path, str) and (server_path := server_path.strip()):
         return server_path
@@ -231,6 +228,16 @@ def install_or_find_laravel_lsp(storage_path: Path, *, force_update: bool = Fals
 
 
 class LspLaravelPlugin(LspPlugin):
+    @classmethod
+    def is_applicable_async(cls, context: IsApplicableContext) -> bool:
+        if not super().is_applicable_async(context):
+            return False
+
+        if not context.workspace_folders:
+            return False
+
+        return (Path(context.workspace_folders[0].path) / "artisan").is_file()
+
     @classmethod
     def on_pre_start_async(cls, context: OnPreStartContext) -> None:
         server_path = get_server_path_setting(context)

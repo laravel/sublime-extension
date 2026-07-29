@@ -32,6 +32,10 @@ class FakeLspPlugin:
     def unregister(cls) -> None:
         pass
 
+    @classmethod
+    def is_applicable_async(cls, context) -> bool:
+        return True
+
 
 class FakeWindowCommand:
     def __init__(self, window) -> None:
@@ -76,6 +80,7 @@ def load_plugin() -> ModuleType:
     fake_sublime_plugin.WindowCommand = FakeWindowCommand
     fake_lsp_package = ModuleType("LSP")
     fake_lsp_plugin = ModuleType("LSP.plugin")
+    fake_lsp_plugin.IsApplicableContext = object
     fake_lsp_plugin.LspPlugin = FakeLspPlugin
     fake_lsp_plugin.OnPreStartContext = object
     fake_lsp_plugin.PluginStartError = FakePluginStartError
@@ -208,6 +213,34 @@ class StartupConfigurationTest(unittest.TestCase):
 
         install.assert_called_once()
         self.assertEqual(context.variables["server_path"], "/tmp/LSP-Laravel/v0.0.25/server")
+
+
+class ApplicabilityTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.plugin = load_plugin()
+
+    def test_is_applicable_to_laravel_project(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            project_path = Path(directory)
+            (project_path / "artisan").touch()
+            context = SimpleNamespace(
+                workspace_folders=[SimpleNamespace(path=str(project_path))],
+            )
+
+            self.assertTrue(self.plugin.LspLaravelPlugin.is_applicable_async(context))
+
+    def test_is_not_applicable_to_non_laravel_project(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            context = SimpleNamespace(
+                workspace_folders=[SimpleNamespace(path=directory)],
+            )
+
+            self.assertFalse(self.plugin.LspLaravelPlugin.is_applicable_async(context))
+
+    def test_is_not_applicable_without_workspace_folders(self) -> None:
+        context = SimpleNamespace(workspace_folders=[])
+
+        self.assertFalse(self.plugin.LspLaravelPlugin.is_applicable_async(context))
 
 
 class ManagedUpdateTest(unittest.TestCase):
