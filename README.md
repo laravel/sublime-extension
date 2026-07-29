@@ -1,3 +1,28 @@
+# NOTICE
+
+The extension is currently [pending review for inclusion in Package Control](https://github.com/sublimelsp/repository/pull/167).
+
+In the meantime, you can install it locally:
+
+First, install the `LSP` package from Package Control.
+
+Clone the repository into your Sublime Text Packages directory:
+
+```shell
+# macOS
+git clone https://github.com/laravel/sublime-extension.git "$HOME/Library/Application Support/Sublime Text/Packages/LSP-Laravel"
+
+# Linux
+git clone https://github.com/laravel/sublime-extension.git "$HOME/.config/sublime-text/Packages/LSP-Laravel"
+```
+
+```powershell
+# Windows
+git clone https://github.com/laravel/sublime-extension.git "$env:APPDATA\Sublime Text\Packages\LSP-Laravel"
+```
+
+Then restart Sublime Text.
+
 ## Introduction
 
 The Laravel Sublime Text extension integrates the [Laravel LSP](https://github.com/laravel/lsp) server with Sublime Text, providing completions, hover information, diagnostics, links, and code actions for your PHP and Blade files.
